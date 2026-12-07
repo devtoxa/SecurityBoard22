@@ -6,9 +6,9 @@
 ## 프로젝트 개요
 
 SecurityBoard는 Next.js(화면)와 Spring Boot(API)를 분리한 풀스택 프로젝트이다.
-브라우저는 Next.js만 호출하고, Next.js가 서버에서 Spring API를 대신 호출한다.
-인증은 **JWT(Access/Refresh) + HttpOnly 쿠키** 방식으로 확정되었다.
-현재는 두 프로젝트 모두 초기 스캐폴드만 있고 실제 기능은 아직 없다.
+브라우저는 Next.js 화면에서 Spring API를 직접 호출한다.
+인증은 **JWT Bearer + localStorage** 단순 구현이다.
+회원가입·로그인·보호 API 호출까지 동작하며, 게시판 도메인은 아직 미구현이다.
 도메인 범위(게시판 vs 보안 점검)는 아직 미정이다.
 
 ## 독자
@@ -22,10 +22,9 @@ SecurityBoard는 Next.js(화면)와 Spring Boot(API)를 분리한 풀스택 프�
 docs/
 ├─ AGENTS.md            # 이 파일 (문서 작성 규칙 + 결정 기록)
 ├─ architecture.md      # 전체 구조와 기술 스택
-├─ auth-jwt.md          # JWT 인증 흐름
-├─ api-proxy.md         # Next.js BFF 프록시
-├─ diagrams/            # SVG 다이어그램
-└─ decisions/           # ADR (설계 결정 상세 기록)
+├─ auth-bearer.md       # JWT Bearer 인증 흐름
+├─ ai/                  # 디자인 원본 (init.ai)
+└─ diagrams/            # PNG 다이어그램
 ```
 
 아직 없는 파일은 필요할 때 만든다. 만들면 아래 "문서 목록"에 반드시 추가한다.
@@ -44,7 +43,7 @@ docs/
 대화(프롬프트)나 작업 중 **결정이 확정되는 즉시**, 같은 턴에서 아래를 수행한다.
 
 1. `## 확정 사항` 표에 새 결정을 추가한다. (항목, 결정, 대안, 날짜)
-2. 변경으로 영향받는 문서(`architecture.md`, `auth-jwt.md` 등)를 함께 수정한다.
+2. 변경으로 영향받는 문서(`architecture.md`, `auth-bearer.md` 등)를 함께 수정한다.
 3. 변경 이력에 날짜와 내용을 한 줄 추가한다.
 4. 아직 확정되지 않은 항목은 "미정"으로 유지하고, 확정된 항목은 즉시 표에서 갱신한다.
 5. 구현과 문서가 어긋나면 구현을 기준으로 문서를 먼저 맞춘 뒤 다음 작업을 진행한다.
@@ -53,41 +52,42 @@ docs/
 
 | 항목 | 결정 | 대안 | 날짜 |
 |---|---|---|---|
-| 인증 방식 | **JWT** (세션 방식 폐기) | JSESSIONID 세션 | 2026-12-05 |
-| 토큰 구성 | **Access(15~30분) + Refresh(7~14일)** | 단일 토큰 | 2026-12-05 |
-| 토큰 저장 | **HttpOnly 쿠키** (`sb_access`, `sb_refresh`) | localStorage, 메모리 | 2026-12-05 |
-| 통신 구조 | **Next.js BFF 프록시** (`app/api/[...path]/route.ts`), CORS 불필요 | 브라우저 직접 호출 | 2026-12-05 |
-| 토큰 발급/설정 | Spring이 JSON 반환, **Next가 쿠키 설정** | Spring이 쿠키 직접 설정 | 2026-12-05 |
+| 인증 방식 | **JWT Bearer** (세션 방식 폐기) | JSESSIONID 세션 | 2026-12-05 |
+| 토큰 구성 | **Access 단일 토큰 (1시간)** — 단순 구현 | Access + Refresh | 2026-12-07 |
+| 토큰 저장 | **localStorage** (`sb_access_token`) | HttpOnly 쿠키, 메모리 | 2026-12-07 |
+| 통신 구조 | **브라우저 → Spring 직접 호출** (CORS: `localhost:3000`) | Next.js BFF 프록시 | 2026-12-07 |
+| 토큰 발급 | Spring `/api/login`이 **토큰 문자열 반환** | JSON 래핑 | 2026-12-07 |
 | Spring 인증 설정 | **STATELESS + CSRF disable + JWT 필터** | 세션 기반 | 2026-12-05 |
+| 패키지 구조 | **`repository`** (오타 `repsitory` 정리) | 기존 명칭 유지 | 2026-12-07 |
 
 ## 미정 사항
 
 | 항목 | 비고 |
 |---|---|
 | SecurityBoard 도메인 | 일반 게시판 vs 보안 점검 보드 |
-| Refresh 토큰 저장소 | DB vs Redis |
-| MySQL 접속 정보 | 미확인 |
-| 첫 기능 범위 | 로그인 / 게시판 / 점검 항목 |
+| 게시판 기능 범위 | 목록·상세·작성·댓글 등 |
+| Refresh 토큰 도입 여부 | 현재 Access 단일 토큰(1시간) |
+| 에러 응답 형식 | 현재 실패 시 `RuntimeException` → 500 |
+| 토큰 만료 설정 방식 | `JwtUtil` 1시간 하드코딩 vs `jwt.expiration` 사용 |
 
 ## 다이어그램 규칙
 
 - 글자 정렬이 깨지는 ASCII 아트는 사용하지 않는다.
 - **Mermaid** 또는 **SVG**를 사용한다.
-- SVG 파일은 `docs/diagrams/` 에 둔다.
-- 스타일은 다크 테마 계열로 통일하고, 액터/컴포넌트 박스를 구분한다.
+- 결과물은 PNG로 저장하고 `docs/diagrams/` 에 둔다.
+- 스타일은 밝은 테마(흰 배경) 기준이며, 폰트는 나눔스퀘어/바른히피를 사용한다.
+- 액터·컴포넌트 박스는 구분되게 표현한다.
 
 ## 문서 목록
 
 | 문서 | 설명 | 상태 |
 |---|---|---|
-| `architecture.md` | 전체 구조, 기술 스택 | 예정 |
-| `auth-jwt.md` | JWT Access/Refresh 인증 | 예정 |
-| `api-proxy.md` | Next.js → Spring 프록시 | 예정 |
-| `diagrams/jwt-auth-flow.svg` | JWT 인증 시퀀스 | 예정 |
+| `architecture.md` | 전체 구조, 기술 스택 | 완료 |
+| `auth-bearer.md` | JWT Bearer 인증 | 완료 |
 | `diagrams/architecture.png` | 전체 프로젝트 구조 (블로그용) | 완료 |
 | `diagrams/tech-stack-card.png` | 1×4 테크 스택 카드 | 완료 |
 | `diagrams/folder-structure.png` | 폴더 구조 계층 트리 | 완료 |
-| `decisions/` | ADR 모음 | 예정 |
+| `ai/init.ai` | 전체 구조 원본 PDF (Illustrator) | 참고 |
 
 ## 변경 이력
 
@@ -106,3 +106,7 @@ docs/
 | 2026-12-05 | 프로젝트 구조 카드 4종(전체·Next·Spring·JWT) SVG·PNG 추가 |
 | 2026-12-05 | 4분할 카드 삭제, 블로그용 통합 구조 이미지(PNG)로 교체 |
 | 2026-12-05 | 폴더 구조 계층 트리 PNG 추가, 전체 이미지 바른히피 적용 |
+| 2026-12-07 | Bearer 단순 구현 확정(localStorage, 직접 호출, Access 단일) |
+| 2026-12-07 | 구조/폴더 이미지 갱신, architecture.md·auth-bearer.md 추가, 계획 문서 정리 |
+| 2026-12-07 | `repsitory` → `repository` 패키지 정리, 문서 경로 동기화 |
+| 2026-12-07 | 필터 동작·설정 항목·알려진 제약(500 응답, 만료 하드코딩) 문서화 |

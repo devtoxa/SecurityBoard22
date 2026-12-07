@@ -1,4 +1,4 @@
-package com.example.spring.repsitory;
+package com.example.spring.repository;
 
 import com.example.spring.model.Member;
 import org.springframework.data.jpa.repository.JpaRepository;

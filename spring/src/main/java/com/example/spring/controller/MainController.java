@@ -1,7 +1,7 @@
 package com.example.spring.controller;
 
 import com.example.spring.model.Member;
-import com.example.spring.repsitory.MemberRepository;
+import com.example.spring.repository.MemberRepository;
 import com.example.spring.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -22,6 +22,9 @@ public class MainController {
     // 1. 회원가입
     @PostMapping("/signup")
     public String signup(@RequestBody LoginDto dto) {
+        if (memberRepository.findByUsername(dto.username()).isPresent()) {
+            throw new RuntimeException("이미 있는 아이디");
+        }
         String encodedPw = passwordEncoder.encode(dto.password());
         memberRepository.save(new Member(dto.username(), encodedPw));
         return "가입 성공";
